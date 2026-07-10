@@ -1,0 +1,98 @@
+# feature/* ブランチ用 Reusable Workflow: lint / test / build のみ。デプロイは行わない。
+name: Reusable - CI (lint / test / build)
+
+on:
+  workflow_call:
+    inputs:
+      package_manager:
+        description: "npm / yarn / pnpm。空なら lockfile から自動判定"
+        required: false
+        type: string
+        default: ""
+      working_directory:
+        description: "モノレポ用のサブディレクトリ"
+        required: false
+        type: string
+        default: "."
+      node_version:
+        description: "Node.js バージョン"
+        required: false
+        type: string
+        default: "22"
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect package manager
+        id: detect
+        shell: bash
+        run: |
+          PM="${{ inputs.package_manager }}"
+          if [ -z "$PM" ]; then
+            if   [ -f pnpm-lock.yaml ];     then PM="pnpm"
+            elif [ -f yarn.lock ];          then PM="yarn"
+            elif [ -f package-lock.json ];  then PM="npm"
+            elif [ -f package.json ];       then PM="npm"
+            else                                 PM="none"
+            fi
+          fi
+          echo "pm=$PM" >> "$GITHUB_OUTPUT"
+
+      - name: Setup pnpm
+        if: steps.detect.outputs.pm == 'pnpm'
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        if: steps.detect.outputs.pm != 'none'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: ${{ steps.detect.outputs.pm }}
+          cache-dependency-path: ${{ inputs.working_directory }}
+
+      - name: Install dependencies
+        if: steps.detect.outputs.pm != 'none'
+        shell: bash
+        run: |
+          case "${{ steps.detect.outputs.pm }}" in
+            npm)  npm ci ;;
+            yarn) yarn install --frozen-lockfile ;;
+            pnpm) pnpm install --frozen-lockfile ;;
+          esac
+
+      # scripts に定義がある場合のみ実行（未定義でも失敗させない）
+      - name: Lint
+        if: steps.detect.outputs.pm != 'none'
+        shell: bash
+        run: |
+          if jq -e '.scripts.lint' package.json > /dev/null; then
+            ${{ steps.detect.outputs.pm }} run lint
+          else
+            echo "lint script not defined — skipped"
+          fi
+
+      - name: Test
+        if: steps.detect.outputs.pm != 'none'
+        shell: bash
+        run: |
+          if jq -e '.scripts.test' package.json > /dev/null; then
+            ${{ steps.detect.outputs.pm }} run test
+          else
+            echo "test script not defined — skipped"
+          fi
+
+      - name: Build
+        if: steps.detect.outputs.pm != 'none'
+        shell: bash
+        run: |
+          if jq -e '.scripts.build' package.json > /dev/null; then
+            ${{ steps.detect.outputs.pm }} run build
+          else
+            echo "build script not defined — skipped"
+          fi

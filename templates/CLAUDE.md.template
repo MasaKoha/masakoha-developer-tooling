@@ -1,0 +1,44 @@
+# CLAUDE.md
+
+<!-- このテンプレートをリポジトリルートに配置し、{{...}} を埋めること -->
+
+## Project Overview
+
+{{プロジェクトの目的と概要を1〜3行で}}
+
+- Framework: {{Unity 6000.x / Vite + React / ASP.NET Core / など}}
+- Package Manager: {{npm / yarn / pnpm / UPM / NuGet}}
+
+## Commands
+
+| 用途 | コマンド |
+|---|---|
+| 依存インストール | `{{npm ci}}` |
+| 開発サーバー | `{{npm run dev}}` |
+| ビルド | `{{npm run build}}`（成果物: `{{dist/}}`） |
+| テスト | `{{npm run test}}` |
+| Lint | `{{npm run lint}}` |
+
+## Branch Strategy (GitHub Flow)
+
+- デフォルトブランチ: `develop`（プロテクト・直接コミット禁止）
+- `feature/{機能名}` / `fix/{バグ名}` / `refactor/{対象}` を切って PR でマージする
+- コミットメッセージ: `<type>: <日本語の説明>`（feat / fix / refactor / test / docs / chore）
+
+## Deployment
+
+- `develop` → development 環境へ自動デプロイ
+- `release` → production 環境へ自動デプロイ
+- `feature/*` → lint / test / build のみ（デプロイなし）
+- ワークフロー: `.github/workflows/deploy.yml`（masakoha-developer-tooling の Reusable Workflow を参照）
+- デプロイ先: {{Cloudflare Pages / GitHub Pages / S3 / rsync / FTP}}
+
+## Coding Rules
+
+- 詳細は `~/.claude/CLAUDE.md`（グローバル規約）に従う
+- {{このプロジェクト固有の規約があれば記載}}
+
+## Security
+
+- Secrets（API キー・トークン・`.env`）はコミット禁止。GitHub Environments に登録する
+- 機密情報を含むファイルは必ず `.gitignore` に追加する（`.env*`, `*.secret.*`, `appsettings.Development.json` 等）

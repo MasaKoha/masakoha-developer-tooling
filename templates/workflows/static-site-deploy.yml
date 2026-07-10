@@ -1,0 +1,32 @@
+# 各リポジトリに .github/workflows/deploy.yml として配置する caller テンプレート。
+# deploy_target と（必要なら）output_dir を書き換えるだけで使える。
+name: Deploy
+
+on:
+  push:
+    branches:
+      - develop
+      - release
+      - "feature/**"
+
+jobs:
+  # feature/* は lint / test / build のみ
+  ci:
+    if: startsWith(github.ref_name, 'feature/')
+    uses: masakoha/masakoha-developer-tooling/.github/workflows/reusable-ci.yml@develop
+
+  deploy-development:
+    if: github.ref_name == 'develop'
+    uses: masakoha/masakoha-developer-tooling/.github/workflows/reusable-static-site-deploy.yml@develop
+    with:
+      environment: development
+      deploy_target: cloudflare-pages # cloudflare-pages / github-pages / s3 / rsync / ftp
+    secrets: inherit
+
+  deploy-production:
+    if: github.ref_name == 'release'
+    uses: masakoha/masakoha-developer-tooling/.github/workflows/reusable-static-site-deploy.yml@develop
+    with:
+      environment: production
+      deploy_target: cloudflare-pages
+    secrets: inherit

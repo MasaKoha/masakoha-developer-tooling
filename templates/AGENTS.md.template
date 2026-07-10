@@ -1,0 +1,39 @@
+# AGENTS.md
+
+<!-- このテンプレートをリポジトリルートに配置し、{{...}} を埋めること（Codex 用） -->
+
+## Project Overview
+
+{{プロジェクトの目的と概要を1〜3行で}}
+
+- Framework: {{Unity 6000.x / Vite + React / ASP.NET Core / など}}
+- Package Manager: {{npm / yarn / pnpm / UPM / NuGet}}
+
+## Commands
+
+- Install: `{{npm ci}}`
+- Dev: `{{npm run dev}}`
+- Build: `{{npm run build}}`（output: `{{dist/}}`）
+- Test: `{{npm run test}}`
+- Lint: `{{npm run lint}}`
+
+## Branch Strategy
+
+- Default branch: `develop`（直接コミット禁止。必ず PR 経由）
+- ブランチ命名: `feature/{機能名}` / `fix/{バグ名}` / `refactor/{対象}`
+- コミットメッセージ: `<type>: <日本語の説明>` の1行形式
+
+## Deployment
+
+- `develop` → development / `release` → production / `feature/*` → CI のみ
+- Reusable Workflow（masakoha-developer-tooling）を使用。詳細は `.agents/skills/static-site-deployment/` を参照
+
+## Coding Rules
+
+- 共通規約は `~/.codex/AGENTS.md` および `~/.codex/skills/` に従う
+- {{このプロジェクト固有の規約があれば記載}}
+
+## Security
+
+- Secrets のコミット禁止。`.env*` / `*.secret.*` / 鍵ファイルは `.gitignore` 必須
+- Secrets は GitHub Environments（development / production）に登録する

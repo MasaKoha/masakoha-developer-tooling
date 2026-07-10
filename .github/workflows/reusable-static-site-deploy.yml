@@ -1,0 +1,179 @@
+# 静的サイト用 Reusable Workflow
+# develop → development / release → production へデプロイ。feature/* は caller 側で reusable-ci.yml を使う。
+# package manager / build command / output directory は未指定なら自動判定する。
+name: Reusable - Static Site Deploy
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        description: "GitHub Environment 名 (development / production)"
+        required: true
+        type: string
+      deploy_target:
+        description: "デプロイ先 (cloudflare-pages / github-pages / s3 / rsync / ftp)"
+        required: true
+        type: string
+      package_manager:
+        description: "npm / yarn / pnpm。空なら lockfile から自動判定"
+        required: false
+        type: string
+        default: ""
+      build_command:
+        description: "ビルドコマンド。空なら package.json の scripts.build から自動判定"
+        required: false
+        type: string
+        default: ""
+      output_dir:
+        description: "ビルド成果物ディレクトリ。空なら自動判定"
+        required: false
+        type: string
+        default: ""
+      working_directory:
+        description: "モノレポ用のサブディレクトリ"
+        required: false
+        type: string
+        default: "."
+      node_version:
+        description: "Node.js バージョン"
+        required: false
+        type: string
+        default: "22"
+    secrets:
+      CLOUDFLARE_API_TOKEN:
+        required: false
+      CLOUDFLARE_ACCOUNT_ID:
+        required: false
+      AWS_ACCESS_KEY_ID:
+        required: false
+      AWS_SECRET_ACCESS_KEY:
+        required: false
+      SSH_PRIVATE_KEY:
+        required: false
+      FTP_USERNAME:
+        required: false
+      FTP_PASSWORD:
+        required: false
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    defaults:
+      run:
+        working-directory: ${{ inputs.working_directory }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # --- 自動判定: package manager / build command / output directory ---
+      - name: Detect build settings
+        id: detect
+        shell: bash
+        run: |
+          PM="${{ inputs.package_manager }}"
+          if [ -z "$PM" ]; then
+            if   [ -f pnpm-lock.yaml ];     then PM="pnpm"
+            elif [ -f yarn.lock ];          then PM="yarn"
+            elif [ -f package-lock.json ];  then PM="npm"
+            elif [ -f package.json ];       then PM="npm"
+            else                                 PM="none"
+            fi
+          fi
+          echo "pm=$PM" >> "$GITHUB_OUTPUT"
+
+          BUILD="${{ inputs.build_command }}"
+          if [ -z "$BUILD" ] && [ "$PM" != "none" ] && [ -f package.json ]; then
+            if jq -e '.scripts.build' package.json > /dev/null; then
+              BUILD="$PM run build"
+            fi
+          fi
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
+
+          OUT="${{ inputs.output_dir }}"
+          if [ -z "$OUT" ]; then
+            if   ls vite.config.* > /dev/null 2>&1; then OUT="dist"
+            elif ls next.config.* > /dev/null 2>&1; then OUT="out"
+            elif [ -z "$BUILD" ];                   then OUT="."
+            else                                         OUT="dist"
+            fi
+          fi
+          echo "out=$OUT" >> "$GITHUB_OUTPUT"
+          echo "Detected: pm=$PM build='$BUILD' out=$OUT"
+
+      - name: Setup pnpm
+        if: steps.detect.outputs.pm == 'pnpm'
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        if: steps.detect.outputs.pm != 'none'
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ inputs.node_version }}
+          cache: ${{ steps.detect.outputs.pm }}
+          cache-dependency-path: ${{ inputs.working_directory }}
+
+      - name: Install dependencies
+        if: steps.detect.outputs.pm != 'none'
+        shell: bash
+        run: |
+          case "${{ steps.detect.outputs.pm }}" in
+            npm)  npm ci ;;
+            yarn) yarn install --frozen-lockfile ;;
+            pnpm) pnpm install --frozen-lockfile ;;
+          esac
+
+      - name: Build
+        if: steps.detect.outputs.build != ''
+        run: ${{ steps.detect.outputs.build }}
+
+      # --- デプロイ先ごとの step。新しいターゲットはここに if 付き step を追加して拡張する ---
+      - name: Deploy to Cloudflare Pages
+        if: inputs.deploy_target == 'cloudflare-pages'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy "${{ inputs.working_directory }}/${{ steps.detect.outputs.out }}" --project-name="${{ vars.CLOUDFLARE_PROJECT_NAME }}"
+
+      - name: Upload Pages artifact
+        if: inputs.deploy_target == 'github-pages'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ inputs.working_directory }}/${{ steps.detect.outputs.out }}
+
+      - name: Deploy to GitHub Pages
+        if: inputs.deploy_target == 'github-pages'
+        uses: actions/deploy-pages@v4
+
+      - name: Deploy to S3
+        if: inputs.deploy_target == 's3'
+        shell: bash
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+        run: aws s3 sync "${{ steps.detect.outputs.out }}" "s3://${{ vars.S3_BUCKET }}" --delete
+
+      - name: Deploy via rsync
+        if: inputs.deploy_target == 'rsync'
+        shell: bash
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_deploy
+          chmod 600 ~/.ssh/id_deploy
+          rsync -avz --delete -e "ssh -i ~/.ssh/id_deploy -o StrictHostKeyChecking=accept-new" \
+            "${{ steps.detect.outputs.out }}/" "${{ vars.RSYNC_TARGET }}"
+
+      - name: Deploy via FTP
+        if: inputs.deploy_target == 'ftp'
+        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+        with:
+          server: ${{ vars.FTP_SERVER }}
+          username: ${{ secrets.FTP_USERNAME }}
+          password: ${{ secrets.FTP_PASSWORD }}
+          local-dir: ${{ inputs.working_directory }}/${{ steps.detect.outputs.out }}/
+          server-dir: ${{ vars.FTP_SERVER_DIR }}
