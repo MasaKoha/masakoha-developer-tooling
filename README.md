@@ -53,7 +53,7 @@ Windows (junction 使用):
 | `feature/*` | — | lint / test / build のみ（デプロイなし） |
 
 - Secrets は GitHub **Environments**（`development` / `production`）に置く
-- デプロイ先は Cloudflare Pages / GitHub Pages / S3 / rsync / FTP に拡張可能（AWS 固定にしない）
+- デプロイ先は Cloudflare Pages / Cloudflare Workers / GitHub Pages / S3 / rsync / FTP に拡張可能（AWS 固定にしない）
 - package manager / build command / output directory は自動判定（明示指定で上書き可）
 
 呼び出し例は `templates/workflows/` を参照。

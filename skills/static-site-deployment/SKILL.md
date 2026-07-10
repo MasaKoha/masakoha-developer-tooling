@@ -51,6 +51,7 @@ caller 側で明示指定がない場合、以下の順で自動判定する。
 | 値 | 必要な Environment Secrets / Variables |
 |---|---|
 | `cloudflare-pages` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, var: `CLOUDFLARE_PROJECT_NAME` |
+| `cloudflare-workers` | `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`（`wrangler.toml` 必須。Worker + static assets + Durable Objects 構成用。環境分けは `wrangler_environment` 入力で `[env.*]` を指定） |
 | `github-pages` | 不要（`GITHUB_TOKEN` + Pages 権限） |
 | `s3` | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, var: `S3_BUCKET`, `AWS_REGION` |
 | `rsync` | `SSH_PRIVATE_KEY`, var: `RSYNC_TARGET`（例 `user@host:/var/www/site`） |

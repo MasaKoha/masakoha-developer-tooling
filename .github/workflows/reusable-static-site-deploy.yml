@@ -11,9 +11,14 @@ on:
         required: true
         type: string
       deploy_target:
-        description: "デプロイ先 (cloudflare-pages / github-pages / s3 / rsync / ftp)"
+        description: "デプロイ先 (cloudflare-pages / cloudflare-workers / github-pages / s3 / rsync / ftp)"
         required: true
         type: string
+      wrangler_environment:
+        description: "cloudflare-workers 用: wrangler.toml の [env.*] 名。空なら top-level 定義でデプロイ"
+        required: false
+        type: string
+        default: ""
       package_manager:
         description: "npm / yarn / pnpm。空なら lockfile から自動判定"
         required: false
@@ -138,6 +143,16 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy "${{ inputs.working_directory }}/${{ steps.detect.outputs.out }}" --project-name="${{ vars.CLOUDFLARE_PROJECT_NAME }}"
+
+      # Workers static assets 構成（wrangler.toml の [assets] + Worker/Durable Objects）を丸ごとデプロイする
+      - name: Deploy to Cloudflare Workers
+        if: inputs.deploy_target == 'cloudflare-workers'
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: ${{ inputs.working_directory }}
+          command: deploy ${{ inputs.wrangler_environment != '' && format('--env {0}', inputs.wrangler_environment) || '' }}
 
       - name: Upload Pages artifact
         if: inputs.deploy_target == 'github-pages'
