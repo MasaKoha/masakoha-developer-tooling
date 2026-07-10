@@ -54,7 +54,10 @@ jobs:
         with:
           node-version: ${{ inputs.node_version }}
           cache: ${{ steps.detect.outputs.pm }}
-          cache-dependency-path: ${{ inputs.working_directory }}
+          cache-dependency-path: |
+            ${{ inputs.working_directory }}/package-lock.json
+            ${{ inputs.working_directory }}/yarn.lock
+            ${{ inputs.working_directory }}/pnpm-lock.yaml
 
       - name: Install dependencies
         if: steps.detect.outputs.pm != 'none'

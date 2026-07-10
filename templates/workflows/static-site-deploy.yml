@@ -18,14 +18,24 @@ jobs:
   deploy-development:
     if: github.ref_name == 'develop'
     uses: masakoha/masakoha-developer-tooling/.github/workflows/reusable-static-site-deploy.yml@develop
+    # Reusable Workflow 側が要求する permissions は caller でも明示的に許可が必要
+    # （リポジトリ既定の GITHUB_TOKEN は read-only のため、省略すると startup_failure になる）
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     with:
       environment: development
-      deploy_target: cloudflare-pages # cloudflare-pages / github-pages / s3 / rsync / ftp
+      deploy_target: cloudflare-pages # cloudflare-pages / cloudflare-workers / github-pages / s3 / rsync / ftp
     secrets: inherit
 
   deploy-production:
     if: github.ref_name == 'release'
     uses: masakoha/masakoha-developer-tooling/.github/workflows/reusable-static-site-deploy.yml@develop
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     with:
       environment: production
       deploy_target: cloudflare-pages
