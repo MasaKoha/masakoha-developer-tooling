@@ -39,6 +39,11 @@ on:
         required: false
         type: string
         default: "."
+      sibling_repos:
+        description: "file: 依存で参照する隣接リポジトリ。1行1件で 'owner/repo' または 'owner/repo@ref'。$RUNNER_WORKSPACE 直下へ clone し、build スクリプトがあれば install+build する（dist を gitignore しているパッケージ対策）"
+        required: false
+        type: string
+        default: ""
       node_version:
         description: "Node.js バージョン"
         required: false
@@ -125,6 +130,45 @@ jobs:
             ${{ inputs.working_directory }}/package-lock.json
             ${{ inputs.working_directory }}/yarn.lock
             ${{ inputs.working_directory }}/pnpm-lock.yaml
+
+      # file: 依存で参照する隣接リポジトリを $RUNNER_WORKSPACE 直下へ用意する。
+      # dist を gitignore しているモノレポ（例: @vitelab/*）のため、build があれば install+build まで行う。
+      # メインの install より前に実行し、file: 依存が正しく解決できる状態にする。
+      - name: Checkout sibling repositories
+        if: inputs.sibling_repos != ''
+        shell: bash
+        working-directory: ${{ runner.workspace }}
+        run: |
+          while IFS= read -r raw; do
+            entry="$(echo "$raw" | xargs)"
+            [ -z "$entry" ] && continue
+            repo="${entry%@*}"
+            ref=""
+            case "$entry" in *@*) ref="${entry#*@}";; esac
+            name="${repo#*/}"
+            echo "::group::sibling ${repo}${ref:+@${ref}} -> ${name}"
+            rm -rf "$name"
+            git clone --depth 1 ${ref:+--branch "$ref"} "https://github.com/${repo}.git" "$name"
+            if [ -f "$name/package.json" ] && jq -e '.scripts.build' "$name/package.json" >/dev/null 2>&1; then
+              pushd "$name" >/dev/null
+              if [ -f pnpm-lock.yaml ]; then
+                corepack enable
+                pnpm install --frozen-lockfile
+                pnpm run build
+              elif [ -f yarn.lock ]; then
+                yarn install --frozen-lockfile
+                yarn build
+              elif [ -f package-lock.json ]; then
+                npm ci
+                npm run build
+              else
+                npm install
+                npm run build
+              fi
+              popd >/dev/null
+            fi
+            echo "::endgroup::"
+          done <<< "${{ inputs.sibling_repos }}"
 
       - name: Install dependencies
         if: steps.detect.outputs.pm != 'none'
